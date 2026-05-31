@@ -23,26 +23,31 @@
         #video-grid { flex: 1; display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; align-items: center; justify-content: center; overflow: hidden; }
 
         .video-tile { position: relative; background: #0f3460; border-radius: 12px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
-        .video-tile video { width: 100%; height: 100%; object-fit: cover; display: block; }
-        .video-tile .name-badge { position: absolute; bottom: 8px; left: 8px; background: rgba(0,0,0,.65); padding: .15rem .6rem; border-radius: 20px; font-size: .75rem; backdrop-filter: blur(4px); }
+
+        /* video always rendered, avatar sits behind it */
+        .video-tile .avatar-wrap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 1; }
         .video-tile .avatar-placeholder { width: 80px; height: 80px; border-radius: 50%; background: #334155; display: flex; align-items: center; justify-content: center; font-size: 2rem; font-weight: 700; color: #94a3b8; }
-        .video-tile .muted-icon { position: absolute; top: 8px; right: 8px; background: rgba(220,38,38,.8); border-radius: 50%; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; font-size: .7rem; }
+        .video-tile video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 2; }
+        /* hide video until it actually has frames */
+        .video-tile video.no-video { opacity: 0; }
+
+        .video-tile .name-badge { position: absolute; bottom: 8px; left: 8px; background: rgba(0,0,0,.65); padding: .15rem .6rem; border-radius: 20px; font-size: .75rem; backdrop-filter: blur(4px); z-index: 3; }
+        .video-tile .mic-off { position: absolute; top: 8px; right: 8px; background: rgba(220,38,38,.85); border-radius: 50%; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; font-size: .7rem; z-index: 3; display: none; }
 
         #controls { flex-shrink: 0; background: #16213e; padding: .8rem 1.5rem; display: flex; align-items: center; justify-content: center; gap: .6rem; border-top: 1px solid #0f3460; }
         .ctrl-btn { width: 52px; height: 52px; border-radius: 50%; border: none; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; cursor: pointer; transition: all .15s; }
         .ctrl-btn:hover { filter: brightness(1.2); }
-        .ctrl-btn.active { background: #334155; color: #fff; }
-        .ctrl-btn.danger { background: #dc2626; color: #fff; }
+        .ctrl-btn.on  { background: #334155; color: #fff; }
         .ctrl-btn.off { background: #dc2626; color: #fff; }
 
-        #status-bar { position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.75); color: #fff; padding: .4rem 1rem; border-radius: 20px; font-size: .8rem; pointer-events: none; transition: opacity .3s; opacity: 0; }
+        #status-bar { position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.8); color: #fff; padding: .4rem 1rem; border-radius: 20px; font-size: .8rem; pointer-events: none; opacity: 0; transition: opacity .3s; white-space: nowrap; }
         #status-bar.show { opacity: 1; }
 
-        /* Dynamic grid sizing */
-        .grid-1 .video-tile { width: min(70vw, 70vh * 16/9); height: min(70vh, 70vw * 9/16); }
-        .grid-2 .video-tile { width: min(47vw, 47vh * 16/9); height: min(47vh, 47vw * 9/16); }
-        .grid-3 .video-tile, .grid-4 .video-tile { width: min(47vw, 44vh * 16/9); height: min(44vh, 47vw * 9/16); }
-        .grid-n .video-tile { width: min(30vw, 30vh * 16/9); height: min(30vh, 30vw * 9/16); }
+        .grid-1 .video-tile  { width: min(70vw, 70vh * 16/9); height: min(70vh, 70vw * 9/16); }
+        .grid-2 .video-tile  { width: min(47vw, 47vh * 16/9); height: min(47vh, 47vw * 9/16); }
+        .grid-3 .video-tile,
+        .grid-4 .video-tile  { width: min(47vw, 43vh * 16/9); height: min(43vh, 47vw * 9/16); }
+        .grid-n .video-tile  { width: min(30vw, 30vh * 16/9); height: min(30vh, 30vw * 9/16); }
     </style>
 </head>
 <body>
@@ -50,34 +55,37 @@
 <div id="header">
     <div>
         <div class="title"><i class="bi bi-camera-video-fill me-2 text-primary"></i>@Model.Title</div>
-        <div class="code">Код кімнати: <strong>@Model.RoomCode</strong></div>
+        <div class="code">Код: <strong>@Model.RoomCode</strong></div>
     </div>
     <div class="d-flex align-items-center gap-3">
         <span class="pill"><i class="bi bi-people-fill me-1"></i><span id="participant-count">1</span></span>
         <a href="/Meeting/Details/@Model.Id" class="btn btn-sm btn-outline-secondary text-white border-secondary">
-            <i class="bi bi-arrow-left me-1"></i>Деталі
+            <i class="bi bi-arrow-left me-1"></i>Вийти
         </a>
     </div>
 </div>
 
 <div id="video-grid" class="grid-1">
     <div class="video-tile" id="tile-local">
-        <video id="local-video" autoplay muted playsinline></video>
+        <div class="avatar-wrap">
+            <div class="avatar-placeholder" id="avatar-local">@(User.FindFirst("DisplayName")?.Value?.Substring(0,1).ToUpper() ?? "?")</div>
+        </div>
+        <video id="local-video" autoplay muted playsinline class="no-video"></video>
         <div class="name-badge"><i class="bi bi-person-fill me-1"></i>Ви</div>
     </div>
 </div>
 
 <div id="controls">
-    <button class="ctrl-btn active" id="btn-mic" title="Мікрофон" onclick="toggleMic()">
+    <button class="ctrl-btn on" id="btn-mic" title="Мікрофон" onclick="toggleMic()">
         <i class="bi bi-mic-fill"></i>
     </button>
-    <button class="ctrl-btn active" id="btn-cam" title="Камера" onclick="toggleCam()">
+    <button class="ctrl-btn on" id="btn-cam" title="Камера" onclick="toggleCam()">
         <i class="bi bi-camera-video-fill"></i>
     </button>
-    <button class="ctrl-btn active" id="btn-screen" title="Демонстрація екрану" onclick="toggleScreen()">
+    <button class="ctrl-btn on" id="btn-screen" title="Показ екрану" onclick="toggleScreen()">
         <i class="bi bi-display"></i>
     </button>
-    <button class="ctrl-btn danger" title="Завершити" onclick="leaveRoom()">
+    <button class="ctrl-btn off" title="Залишити" onclick="leaveRoom()">
         <i class="bi bi-telephone-x-fill"></i>
     </button>
 </div>
@@ -89,7 +97,7 @@
 <script>
 const ROOM_CODE = '@Model.RoomCode';
 const MEETING_ID = @Model.Id;
-const MY_NAME = '@User.FindFirst("DisplayName")?.Value';
+const MY_NAME = '@Html.Raw(User.FindFirst("DisplayName")?.Value ?? "")';
 
 const ICE_CONFIG = {
     iceServers: [
@@ -104,10 +112,8 @@ let micEnabled = true;
 let camEnabled = true;
 let isSharing = false;
 
-// connectionId -> RTCPeerConnection
-const peers = {};
-// connectionId -> { name, tile }
-const participants = {};
+const peers = {};        // connId -> RTCPeerConnection
+const peerNames = {};    // connId -> displayName
 
 // ── SignalR ────────────────────────────────────────────────────
 const hub = new signalR.HubConnectionBuilder()
@@ -117,67 +123,62 @@ const hub = new signalR.HubConnectionBuilder()
 
 hub.on('UserJoined', async (connId, name) => {
     showStatus(`${name} приєднався`);
-    // We are existing user → send offer to newcomer
     await createPeerAndOffer(connId, name);
 });
 
 hub.on('UserLeft', (connId, name) => {
-    showStatus(`${name} покинув кімнату`);
+    showStatus(`${name} покинув зустріч`);
     removePeer(connId);
 });
 
-hub.on('ReceiveOffer', async (fromConnId, fromName, sdp) => {
-    const pc = getOrCreatePeer(fromConnId, fromName);
+hub.on('ReceiveOffer', async (fromId, fromName, sdp) => {
+    const pc = getOrCreatePeer(fromId, fromName);
     await pc.setRemoteDescription({ type: 'offer', sdp });
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
-    await hub.invoke('SendAnswer', fromConnId, answer.sdp);
+    await hub.invoke('SendAnswer', fromId, answer.sdp);
 });
 
-hub.on('ReceiveAnswer', async (fromConnId, sdp) => {
-    const pc = peers[fromConnId];
+hub.on('ReceiveAnswer', async (fromId, sdp) => {
+    const pc = peers[fromId];
     if (pc) await pc.setRemoteDescription({ type: 'answer', sdp });
 });
 
-hub.on('ReceiveIceCandidate', async (fromConnId, candidate, sdpMLineIndex, sdpMid) => {
-    const pc = peers[fromConnId];
-    if (pc) {
-        try {
-            await pc.addIceCandidate(new RTCIceCandidate({ candidate, sdpMLineIndex, sdpMid }));
-        } catch {}
-    }
+hub.on('ReceiveIceCandidate', async (fromId, candidate, sdpMLineIndex, sdpMid) => {
+    const pc = peers[fromId];
+    if (!pc) return;
+    try {
+        await pc.addIceCandidate(new RTCIceCandidate({ candidate, sdpMLineIndex, sdpMid }));
+    } catch {}
 });
 
-// ── WebRTC helpers ─────────────────────────────────────────────
+// ── Peer helpers ───────────────────────────────────────────────
 function getOrCreatePeer(connId, name) {
     if (peers[connId]) return peers[connId];
 
     const pc = new RTCPeerConnection(ICE_CONFIG);
     peers[connId] = pc;
+    peerNames[connId] = name;
 
-    // Add local tracks
-    if (localStream) {
-        localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
-    }
+    // Always add all local tracks (video + audio, even if placeholder)
+    localStream?.getTracks().forEach(t => pc.addTrack(t, localStream));
 
     pc.onicecandidate = ({ candidate }) => {
-        if (candidate) {
+        if (candidate)
             hub.invoke('SendIceCandidate', connId,
                 candidate.candidate, candidate.sdpMLineIndex, candidate.sdpMid);
-        }
     };
 
-    pc.ontrack = ({ streams: [stream] }) => {
-        addRemoteTile(connId, name, stream);
+    pc.ontrack = ({ track, streams }) => {
+        const stream = streams[0] ?? new MediaStream([track]);
+        ensureRemoteTile(connId, name, stream);
     };
 
     pc.onconnectionstatechange = () => {
-        if (['disconnected', 'failed', 'closed'].includes(pc.connectionState)) {
+        if (['disconnected', 'failed', 'closed'].includes(pc.connectionState))
             removePeer(connId);
-        }
     };
 
-    participants[connId] = { name };
     updateGrid();
     return pc;
 }
@@ -189,46 +190,37 @@ async function createPeerAndOffer(connId, name) {
     await hub.invoke('SendOffer', connId, offer.sdp);
 }
 
-function addRemoteTile(connId, name, stream) {
-    if (document.getElementById(`tile-${connId}`)) {
-        document.getElementById(`video-${connId}`).srcObject = stream;
-        return;
+function ensureRemoteTile(connId, name, stream) {
+    let tile = document.getElementById(`tile-${connId}`);
+    const initial = name.charAt(0).toUpperCase();
+
+    if (!tile) {
+        tile = document.createElement('div');
+        tile.className = 'video-tile';
+        tile.id = `tile-${connId}`;
+        tile.innerHTML = `
+            <div class="avatar-wrap">
+                <div class="avatar-placeholder">${escHtml(initial)}</div>
+            </div>
+            <video id="video-${connId}" autoplay playsinline class="no-video"></video>
+            <div class="name-badge">${escHtml(name)}</div>`;
+        document.getElementById('video-grid').appendChild(tile);
+        updateGrid();
     }
 
-    const tile = document.createElement('div');
-    tile.className = 'video-tile';
-    tile.id = `tile-${connId}`;
-
-    const initial = name.charAt(0).toUpperCase();
-    tile.innerHTML = `
-        <div class="avatar-placeholder" id="avatar-${connId}">${initial}</div>
-        <video id="video-${connId}" autoplay playsinline style="display:none"></video>
-        <div class="name-badge">${escHtml(name)}</div>`;
-
-    document.getElementById('video-grid').appendChild(tile);
-
     const vid = document.getElementById(`video-${connId}`);
-    vid.srcObject = stream;
+    if (vid.srcObject !== stream) vid.srcObject = stream;
 
-    // Show video once playing
-    vid.onloadedmetadata = () => {
-        vid.style.display = 'block';
-        const av = document.getElementById(`avatar-${connId}`);
-        if (av) av.style.display = 'none';
-    };
-
-    if (participants[connId]) participants[connId].tile = tile;
-    updateGrid();
+    // Show video as soon as it has actual frames
+    vid.onplaying = () => vid.classList.remove('no-video');
+    vid.play().catch(() => {});
 }
 
 function removePeer(connId) {
-    if (peers[connId]) {
-        peers[connId].close();
-        delete peers[connId];
-    }
-    const tile = document.getElementById(`tile-${connId}`);
-    if (tile) tile.remove();
-    delete participants[connId];
+    peers[connId]?.close();
+    delete peers[connId];
+    delete peerNames[connId];
+    document.getElementById(`tile-${connId}`)?.remove();
     updateGrid();
 }
 
@@ -237,60 +229,57 @@ function toggleMic() {
     micEnabled = !micEnabled;
     localStream?.getAudioTracks().forEach(t => t.enabled = micEnabled);
     const btn = document.getElementById('btn-mic');
-    btn.className = `ctrl-btn ${micEnabled ? 'active' : 'off'}`;
+    btn.className = `ctrl-btn ${micEnabled ? 'on' : 'off'}`;
     btn.innerHTML = `<i class="bi bi-mic${micEnabled ? '' : '-mute'}-fill"></i>`;
 }
 
 function toggleCam() {
     camEnabled = !camEnabled;
     localStream?.getVideoTracks().forEach(t => t.enabled = camEnabled);
-    const btn = document.getElementById('btn-cam');
-    btn.className = `ctrl-btn ${camEnabled ? 'active' : 'off'}`;
-    btn.innerHTML = `<i class="bi bi-camera-video${camEnabled ? '' : '-off'}-fill"></i>`;
-
-    const localVid = document.getElementById('local-video');
-    const av = document.getElementById('avatar-local');
-    if (!camEnabled) {
-        if (!av) {
-            const ph = document.createElement('div');
-            ph.className = 'avatar-placeholder';
-            ph.id = 'avatar-local';
-            ph.textContent = MY_NAME.charAt(0).toUpperCase();
-            document.getElementById('tile-local').prepend(ph);
-        }
-        localVid.style.display = 'none';
+    const vid = document.getElementById('local-video');
+    if (camEnabled) {
+        vid.classList.remove('no-video');
     } else {
-        localVid.style.display = 'block';
-        document.getElementById('avatar-local')?.remove();
+        vid.classList.add('no-video');
     }
+    const btn = document.getElementById('btn-cam');
+    btn.className = `ctrl-btn ${camEnabled ? 'on' : 'off'}`;
+    btn.innerHTML = `<i class="bi bi-camera-video${camEnabled ? '' : '-off'}-fill"></i>`;
 }
 
 async function toggleScreen() {
-    if (isSharing) {
-        stopScreen();
-        return;
-    }
+    if (isSharing) { stopScreen(); return; }
+
     try {
-        screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+        screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
         const screenTrack = screenStream.getVideoTracks()[0];
 
-        // Replace video track in all peer connections
-        for (const pc of Object.values(peers)) {
-            const sender = pc.getSenders().find(s => s.track?.kind === 'video');
-            if (sender) await sender.replaceTrack(screenTrack);
+        // Replace or add video track in every peer connection
+        for (const [connId, pc] of Object.entries(peers)) {
+            const videoSender = pc.getSenders().find(s => s.track?.kind === 'video');
+            if (videoSender) {
+                await videoSender.replaceTrack(screenTrack);
+            } else {
+                // No video sender yet — add track and renegotiate
+                pc.addTrack(screenTrack, screenStream);
+                const offer = await pc.createOffer();
+                await pc.setLocalDescription(offer);
+                await hub.invoke('SendOffer', connId, offer.sdp);
+            }
         }
 
-        // Show screen in local tile
+        // Show screen in own local tile
         const localVid = document.getElementById('local-video');
         localVid.srcObject = screenStream;
+        localVid.classList.remove('no-video');
 
         screenTrack.onended = () => stopScreen();
-
         isSharing = true;
+
         const btn = document.getElementById('btn-screen');
         btn.className = 'ctrl-btn off';
-        btn.title = 'Зупинити показ';
-        showStatus('Демонстрація екрану розпочата');
+        btn.innerHTML = '<i class="bi bi-display-slash"></i>';
+        showStatus('Демонстрацію екрану розпочато');
     } catch (e) {
         if (e.name !== 'NotAllowedError') showStatus('Не вдалось отримати екран');
     }
@@ -298,20 +287,25 @@ async function toggleScreen() {
 
 async function stopScreen() {
     screenStream?.getTracks().forEach(t => t.stop());
+    screenStream = null;
     isSharing = false;
 
-    const camTrack = localStream?.getVideoTracks()[0];
-    if (camTrack) {
-        for (const pc of Object.values(peers)) {
-            const sender = pc.getSenders().find(s => s.track?.kind === 'video');
-            if (sender) await sender.replaceTrack(camTrack);
+    // Restore camera track
+    const camTrack = localStream?.getVideoTracks()[0] ?? null;
+    for (const [connId, pc] of Object.entries(peers)) {
+        const videoSender = pc.getSenders().find(s => s.track?.kind === 'video');
+        if (videoSender && camTrack) {
+            await videoSender.replaceTrack(camTrack);
         }
-        document.getElementById('local-video').srcObject = localStream;
     }
 
+    const localVid = document.getElementById('local-video');
+    localVid.srcObject = localStream;
+    if (!camEnabled) localVid.classList.add('no-video');
+
     const btn = document.getElementById('btn-screen');
-    btn.className = 'ctrl-btn active';
-    btn.title = 'Демонстрація екрану';
+    btn.className = 'ctrl-btn on';
+    btn.innerHTML = '<i class="bi bi-display"></i>';
     showStatus('Демонстрацію зупинено');
 }
 
@@ -326,16 +320,12 @@ function leaveRoom() {
 // ── Grid layout ────────────────────────────────────────────────
 function updateGrid() {
     const grid = document.getElementById('video-grid');
-    const count = grid.querySelectorAll('.video-tile').length;
-    document.getElementById('participant-count').textContent = count;
-
-    grid.className = 'grid-1';
-    if (count === 2) grid.className = 'grid-2';
-    else if (count <= 4) grid.className = 'grid-3';
-    else if (count > 4) grid.className = 'grid-n';
+    const n = grid.querySelectorAll('.video-tile').length;
+    document.getElementById('participant-count').textContent = n;
+    grid.className = n <= 1 ? 'grid-1' : n === 2 ? 'grid-2' : n <= 4 ? 'grid-3' : 'grid-n';
 }
 
-// ── Status toast ───────────────────────────────────────────────
+// ── Utils ──────────────────────────────────────────────────────
 let statusTimer;
 function showStatus(msg) {
     const el = document.getElementById('status-bar');
@@ -346,34 +336,49 @@ function showStatus(msg) {
 }
 
 function escHtml(s) {
-    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 }
 
 // ── Init ───────────────────────────────────────────────────────
 async function init() {
-    // Get camera + mic
+    // 1. Try camera + mic
     try {
         localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-        document.getElementById('local-video').srcObject = localStream;
     } catch {
-        // No camera — audio only or none
+        // 2. Mic only
         try {
             localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            showStatus('Камера недоступна — тільки мікрофон');
+            showStatus('Камера недоступна');
         } catch {
-            showStatus('Медіа-пристрої недоступні');
             localStream = new MediaStream();
+            showStatus('Медіа-пристрої недоступні');
         }
-        toggleCam();
     }
 
-    // Connect SignalR
-    await hub.start();
+    // Always ensure a video track exists so replaceTrack works later
+    if (!localStream.getVideoTracks().length) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 2; canvas.height = 2;
+        const blackTrack = canvas.captureStream(1).getVideoTracks()[0];
+        blackTrack.enabled = false;
+        localStream.addTrack(blackTrack);
+        camEnabled = false;
+        document.getElementById('btn-cam').className = 'ctrl-btn off';
+        document.getElementById('btn-cam').innerHTML = '<i class="bi bi-camera-video-off-fill"></i>';
+    }
 
-    // Join room, get existing participants
+    // Show local video
+    const localVid = document.getElementById('local-video');
+    localVid.srcObject = localStream;
+    localVid.onplaying = () => {
+        if (camEnabled) localVid.classList.remove('no-video');
+    };
+    localVid.play().catch(() => {});
+
+    // 3. Connect SignalR and join
+    await hub.start();
     const existing = await hub.invoke('JoinRoom', ROOM_CODE);
 
-    // Send offers to everyone already in room
     for (const p of existing) {
         await createPeerAndOffer(p.connectionId, p.displayName);
     }
