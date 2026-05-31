@@ -112,8 +112,9 @@ let micEnabled = true;
 let camEnabled = true;
 let isSharing = false;
 
-const peers = {};        // connId -> RTCPeerConnection
-const peerNames = {};    // connId -> displayName
+const peers = {};          // connId -> RTCPeerConnection
+const peerNames = {};      // connId -> displayName
+const remoteStreams = {};   // connId -> MediaStream (we own it, add tracks as they arrive)
 
 // ── SignalR ────────────────────────────────────────────────────
 const hub = new signalR.HubConnectionBuilder()
@@ -169,9 +170,12 @@ function getOrCreatePeer(connId, name) {
                 candidate.candidate, candidate.sdpMLineIndex, candidate.sdpMid);
     };
 
-    pc.ontrack = ({ track, streams }) => {
-        const stream = streams[0] ?? new MediaStream([track]);
-        ensureRemoteTile(connId, name, stream);
+    pc.ontrack = ({ track }) => {
+        // Build our own stream so multiple ontrack calls (audio + video)
+        // all end up in the same MediaStream object
+        if (!remoteStreams[connId]) remoteStreams[connId] = new MediaStream();
+        remoteStreams[connId].addTrack(track);
+        ensureRemoteTile(connId, name, remoteStreams[connId]);
     };
 
     pc.onconnectionstatechange = () => {
@@ -210,17 +214,28 @@ function ensureRemoteTile(connId, name, stream) {
     }
 
     const vid = document.getElementById(`video-${connId}`);
-    if (vid.srcObject !== stream) vid.srcObject = stream;
-
-    // Show video as soon as it has actual frames
-    vid.onplaying = () => vid.classList.remove('no-video');
+    // Always assign — safe even if same object, triggers re-play
+    vid.srcObject = stream;
     vid.play().catch(() => {});
+
+    // Poll until the video element actually has frames (readyState >= HAVE_ENOUGH_DATA)
+    // Handles cases where onplaying fires too early or not at all
+    const poll = setInterval(() => {
+        if (!document.getElementById(`tile-${connId}`)) { clearInterval(poll); return; }
+        if (vid.readyState >= 2 || vid.videoWidth > 0) {
+            vid.classList.remove('no-video');
+            clearInterval(poll);
+        } else {
+            vid.play().catch(() => {});
+        }
+    }, 400);
 }
 
 function removePeer(connId) {
     peers[connId]?.close();
     delete peers[connId];
     delete peerNames[connId];
+    delete remoteStreams[connId];
     document.getElementById(`tile-${connId}`)?.remove();
     updateGrid();
 }
@@ -350,10 +365,14 @@ async function init() {
 
     // Always ensure a video track exists so replaceTrack works later
     if (!localStream.getVideoTracks().length) {
+        // Black placeholder — keep enabled so remote ontrack fires correctly
+        // camEnabled=false hides it locally via CSS
         const canvas = document.createElement('canvas');
-        canvas.width = 2; canvas.height = 2;
-        const blackTrack = canvas.captureStream(1).getVideoTracks()[0];
-        blackTrack.enabled = false;
+        canvas.width = 320; canvas.height = 240;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, 320, 240);
+        const blackTrack = canvas.captureStream(15).getVideoTracks()[0];
         localStream.addTrack(blackTrack);
         camEnabled = false;
         document.getElementById('btn-cam').className = 'ctrl-btn off';
