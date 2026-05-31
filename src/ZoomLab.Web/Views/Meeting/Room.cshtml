@@ -124,7 +124,11 @@ const hub = new signalR.HubConnectionBuilder()
 
 hub.on('UserJoined', async (connId, name) => {
     showStatus(`${name} приєднався`);
-    await createPeerAndOffer(connId, name);
+    try {
+        await createPeerAndOffer(connId, name);
+    } catch(e) {
+        showStatus('Помилка підключення: ' + e.message);
+    }
 });
 
 hub.on('UserLeft', (connId, name) => {
@@ -133,16 +137,24 @@ hub.on('UserLeft', (connId, name) => {
 });
 
 hub.on('ReceiveOffer', async (fromId, fromName, sdp) => {
-    const pc = getOrCreatePeer(fromId, fromName);
-    await pc.setRemoteDescription({ type: 'offer', sdp });
-    const answer = await pc.createAnswer();
-    await pc.setLocalDescription(answer);
-    await hub.invoke('SendAnswer', fromId, answer.sdp);
+    try {
+        const pc = getOrCreatePeer(fromId, fromName);
+        await pc.setRemoteDescription({ type: 'offer', sdp });
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        await hub.invoke('SendAnswer', fromId, answer.sdp);
+    } catch(e) {
+        showStatus('Помилка прийому оффера: ' + e.message);
+    }
 });
 
 hub.on('ReceiveAnswer', async (fromId, sdp) => {
-    const pc = peers[fromId];
-    if (pc) await pc.setRemoteDescription({ type: 'answer', sdp });
+    try {
+        const pc = peers[fromId];
+        if (pc) await pc.setRemoteDescription({ type: 'answer', sdp });
+    } catch(e) {
+        showStatus('Помилка прийому відповіді: ' + e.message);
+    }
 });
 
 hub.on('ReceiveIceCandidate', async (fromId, candidate, sdpMLineIndex, sdpMid) => {
@@ -391,8 +403,11 @@ async function init() {
     await hub.start();
     const existing = await hub.invoke('JoinRoom', ROOM_CODE);
 
-    for (const p of existing) {
-        await createPeerAndOffer(p.connectionId, p.displayName);
+    // Existing users will receive UserJoined and send us offers — no need to create
+    // offers here (would cause WebRTC glare: both sides in have-local-offer state).
+    // We only store names for display purposes.
+    if (existing.length > 0) {
+        showStatus(`У кімнаті вже є ${existing.length} учасник(ів)`);
     }
 }
 
