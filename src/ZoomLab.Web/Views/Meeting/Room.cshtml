@@ -136,6 +136,11 @@ hub.on('UserLeft', (connId, name) => {
     removePeer(connId);
 });
 
+hub.on('MediaStateChanged', (connId, camOn, micOn) => {
+    setRemoteCamState(connId, camOn);
+    setRemoteMicState(connId, micOn);
+});
+
 hub.on('ReceiveOffer', async (fromId, fromName, sdp) => {
     try {
         const pc = getOrCreatePeer(fromId, fromName);
@@ -253,26 +258,58 @@ function removePeer(connId) {
 }
 
 // ── Controls ───────────────────────────────────────────────────
+function broadcastMediaState() {
+    hub.invoke('BroadcastMediaState', ROOM_CODE, camEnabled, micEnabled).catch(() => {});
+}
+
 function toggleMic() {
     micEnabled = !micEnabled;
     localStream?.getAudioTracks().forEach(t => t.enabled = micEnabled);
     const btn = document.getElementById('btn-mic');
     btn.className = `ctrl-btn ${micEnabled ? 'on' : 'off'}`;
     btn.innerHTML = `<i class="bi bi-mic${micEnabled ? '' : '-mute'}-fill"></i>`;
+    broadcastMediaState();
 }
 
 function toggleCam() {
     camEnabled = !camEnabled;
     localStream?.getVideoTracks().forEach(t => t.enabled = camEnabled);
     const vid = document.getElementById('local-video');
-    if (camEnabled) {
-        vid.classList.remove('no-video');
-    } else {
-        vid.classList.add('no-video');
-    }
+    vid.classList.toggle('no-video', !camEnabled);
     const btn = document.getElementById('btn-cam');
     btn.className = `ctrl-btn ${camEnabled ? 'on' : 'off'}`;
     btn.innerHTML = `<i class="bi bi-camera-video${camEnabled ? '' : '-off'}-fill"></i>`;
+    broadcastMediaState();
+}
+
+function setRemoteCamState(connId, camOn) {
+    const vid = document.getElementById(`video-${connId}`);
+    const avatarWrap = document.querySelector(`#tile-${connId} .avatar-wrap`);
+    if (!vid) return;
+    if (camOn) {
+        vid.classList.remove('no-video');
+        if (avatarWrap) avatarWrap.style.display = 'none';
+    } else {
+        vid.classList.add('no-video');
+        if (avatarWrap) avatarWrap.style.display = 'flex';
+    }
+}
+
+function setRemoteMicState(connId, micOn) {
+    const tile = document.getElementById(`tile-${connId}`);
+    if (!tile) return;
+    let icon = tile.querySelector('.mic-off-icon');
+    if (!micOn) {
+        if (!icon) {
+            icon = document.createElement('div');
+            icon.className = 'mic-off-icon';
+            icon.style.cssText = 'position:absolute;top:8px;right:8px;background:rgba(220,38,38,.85);border-radius:50%;width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-size:.7rem;z-index:3';
+            icon.innerHTML = '<i class="bi bi-mic-mute-fill"></i>';
+            tile.appendChild(icon);
+        }
+    } else {
+        icon?.remove();
+    }
 }
 
 async function toggleScreen() {
@@ -405,10 +442,12 @@ async function init() {
 
     // Existing users will receive UserJoined and send us offers — no need to create
     // offers here (would cause WebRTC glare: both sides in have-local-offer state).
-    // We only store names for display purposes.
     if (existing.length > 0) {
         showStatus(`У кімнаті вже є ${existing.length} учасник(ів)`);
     }
+
+    // Broadcast our initial media state so others know cam/mic status from the start
+    broadcastMediaState();
 }
 
 window.addEventListener('beforeunload', () => {

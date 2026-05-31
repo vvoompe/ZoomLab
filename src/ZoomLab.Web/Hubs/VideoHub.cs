@@ -50,6 +50,12 @@ public class VideoHub : Hub
             .SendAsync("ReceiveAnswer", Context.ConnectionId, sdp);
     }
 
+    public async Task BroadcastMediaState(string roomCode, bool camOn, bool micOn)
+    {
+        await Clients.OthersInGroup(roomCode)
+            .SendAsync("MediaStateChanged", Context.ConnectionId, camOn, micOn);
+    }
+
     public async Task SendIceCandidate(string targetConnectionId, string candidate, int sdpMLineIndex, string sdpMid)
     {
         await Clients.Client(targetConnectionId)
