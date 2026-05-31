@@ -1,0 +1,87 @@
+@model ZoomLab.Web.ViewModels.CreateMeetingViewModel
+@{
+    ViewData["Title"] = "Нова зустріч";
+}
+
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white">
+                <h4 class="mb-0"><i class="bi bi-calendar-plus me-2 text-primary"></i>Запланувати зустріч</h4>
+            </div>
+            <div class="card-body p-4">
+                <form asp-action="Create" method="post">
+                    <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small"></div>
+
+                    <div class="mb-3">
+                        <label asp-for="Title" class="form-label fw-semibold">Назва зустрічі</label>
+                        <input asp-for="Title" class="form-control" placeholder="Щотижневий синк команди" />
+                        <span asp-validation-for="Title" class="text-danger small"></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="Description" class="form-label fw-semibold">Опис <span class="text-muted fw-normal">(необов'язково)</span></label>
+                        <textarea asp-for="Description" class="form-control" rows="3" placeholder="Порядок денний..."></textarea>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-7 mb-3">
+                            <label asp-for="ScheduledAt" class="form-label fw-semibold">Дата та час</label>
+                            <input asp-for="ScheduledAt" type="datetime-local" class="form-control" />
+                            <span asp-validation-for="ScheduledAt" class="text-danger small"></span>
+                        </div>
+                        <div class="col-md-5 mb-3">
+                            <label asp-for="DurationMinutes" class="form-label fw-semibold">Тривалість (хв)</label>
+                            <select asp-for="DurationMinutes" class="form-select">
+                                <option value="15">15 хв</option>
+                                <option value="30">30 хв</option>
+                                <option value="45">45 хв</option>
+                                <option value="60" selected>1 год</option>
+                                <option value="90">1.5 год</option>
+                                <option value="120">2 год</option>
+                                <option value="180">3 год</option>
+                                <option value="480">Весь день</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label fw-semibold">Запросити учасників <span class="text-muted fw-normal">(email)</span></label>
+                        <div id="invite-list">
+                            <div class="input-group mb-2">
+                                <span class="input-group-text"><i class="bi bi-envelope"></i></span>
+                                <input type="text" name="InviteEmails" class="form-control" placeholder="email@company.com" />
+                            </div>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="addEmail()">
+                            <i class="bi bi-plus me-1"></i>Додати ще
+                        </button>
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary flex-grow-1">
+                            <i class="bi bi-calendar-check me-2"></i>Запланувати
+                        </button>
+                        <a asp-action="Index" class="btn btn-outline-secondary">Скасувати</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+function addEmail() {
+    const list = document.getElementById('invite-list');
+    const div = document.createElement('div');
+    div.className = 'input-group mb-2';
+    div.innerHTML = `<span class="input-group-text"><i class="bi bi-envelope"></i></span>
+        <input type="text" name="InviteEmails" class="form-control" placeholder="email@company.com" />
+        <button type="button" class="btn btn-outline-danger" onclick="this.closest('.input-group').remove()">
+            <i class="bi bi-trash"></i>
+        </button>`;
+    list.appendChild(div);
+}
+</script>
+}

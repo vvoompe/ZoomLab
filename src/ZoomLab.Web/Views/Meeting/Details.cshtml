@@ -1,0 +1,188 @@
+@model ZoomLab.Web.ViewModels.MeetingDetailsViewModel
+@using ZoomLab.Web.Models
+@{
+    ViewData["Title"] = Model.Meeting.Title;
+}
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body p-4">
+                <div class="d-flex justify-content-between align-items-start mb-3">
+                    <div>
+                        @{
+                            var badgeClass = Model.Meeting.Status switch {
+                                MeetingStatus.Scheduled => "bg-primary",
+                                MeetingStatus.Active => "bg-success",
+                                MeetingStatus.Ended => "bg-secondary",
+                                MeetingStatus.Cancelled => "bg-danger",
+                                _ => "bg-secondary"
+                            };
+                            var statusLabel = Model.Meeting.Status switch {
+                                MeetingStatus.Scheduled => "Заплановано",
+                                MeetingStatus.Active => "Активна",
+                                MeetingStatus.Ended => "Завершена",
+                                MeetingStatus.Cancelled => "Скасована",
+                                _ => ""
+                            };
+                        }
+                        <span class="badge @badgeClass mb-2">@statusLabel</span>
+                        <h3>@Model.Meeting.Title</h3>
+                    </div>
+                    @if (Model.IsHost)
+                    {
+                        <div class="dropdown">
+                            <button class="btn btn-outline-secondary btn-sm" data-bs-toggle="dropdown">
+                                <i class="bi bi-three-dots-vertical"></i>
+                            </button>
+                            <ul class="dropdown-menu">
+                                @if (Model.Meeting.Status == MeetingStatus.Scheduled)
+                                {
+                                    <li>
+                                        <form asp-action="UpdateStatus" method="post">
+                                            <input type="hidden" name="id" value="@Model.Meeting.Id" />
+                                            <input type="hidden" name="status" value="@MeetingStatus.Active" />
+                                            <button class="dropdown-item text-success"><i class="bi bi-play-circle me-2"></i>Розпочати</button>
+                                        </form>
+                                    </li>
+                                    <li>
+                                        <form asp-action="UpdateStatus" method="post">
+                                            <input type="hidden" name="id" value="@Model.Meeting.Id" />
+                                            <input type="hidden" name="status" value="@MeetingStatus.Cancelled" />
+                                            <button class="dropdown-item text-danger"><i class="bi bi-x-circle me-2"></i>Скасувати</button>
+                                        </form>
+                                    </li>
+                                }
+                                @if (Model.Meeting.Status == MeetingStatus.Active)
+                                {
+                                    <li>
+                                        <form asp-action="UpdateStatus" method="post">
+                                            <input type="hidden" name="id" value="@Model.Meeting.Id" />
+                                            <input type="hidden" name="status" value="@MeetingStatus.Ended" />
+                                            <button class="dropdown-item text-secondary"><i class="bi bi-stop-circle me-2"></i>Завершити</button>
+                                        </form>
+                                    </li>
+                                }
+                            </ul>
+                        </div>
+                    }
+                </div>
+
+                @if (!string.IsNullOrEmpty(Model.Meeting.Description))
+                {
+                    <p class="text-muted">@Model.Meeting.Description</p>
+                }
+
+                <div class="row g-3 mb-3">
+                    <div class="col-sm-6">
+                        <div class="d-flex align-items-center gap-2">
+                            <i class="bi bi-clock text-primary fs-5"></i>
+                            <div>
+                                <div class="small text-muted">Час початку</div>
+                                <div class="fw-semibold">@Model.Meeting.ScheduledAt.ToLocalTime().ToString("dd MMMM yyyy, HH:mm")</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="d-flex align-items-center gap-2">
+                            <i class="bi bi-hourglass text-primary fs-5"></i>
+                            <div>
+                                <div class="small text-muted">Тривалість</div>
+                                <div class="fw-semibold">@Model.Meeting.DurationMinutes хв</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="d-flex align-items-center gap-2">
+                            <i class="bi bi-person-badge text-primary fs-5"></i>
+                            <div>
+                                <div class="small text-muted">Організатор</div>
+                                <div class="fw-semibold">@Model.Meeting.Host.DisplayName</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="d-flex align-items-center gap-2">
+                            <i class="bi bi-key text-primary fs-5"></i>
+                            <div>
+                                <div class="small text-muted">Код кімнати</div>
+                                <code class="fw-semibold fs-6">@Model.Meeting.RoomCode</code>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                @if (!Model.IsHost && Model.MyInviteStatus == InviteStatus.Pending)
+                {
+                    <div class="alert alert-warning d-flex gap-3 align-items-center">
+                        <i class="bi bi-envelope-open fs-4"></i>
+                        <div class="flex-grow-1">Вас запрошено на цю зустріч. Підтвердіть участь.</div>
+                        <div class="d-flex gap-2">
+                            <form asp-action="Respond" method="post">
+                                <input type="hidden" name="meetingId" value="@Model.Meeting.Id" />
+                                <input type="hidden" name="accept" value="true" />
+                                <button class="btn btn-sm btn-success"><i class="bi bi-check-lg"></i> Прийняти</button>
+                            </form>
+                            <form asp-action="Respond" method="post">
+                                <input type="hidden" name="meetingId" value="@Model.Meeting.Id" />
+                                <input type="hidden" name="accept" value="false" />
+                                <button class="btn btn-sm btn-outline-danger"><i class="bi bi-x-lg"></i> Відхилити</button>
+                            </form>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-header bg-white fw-semibold">
+                <i class="bi bi-people me-2 text-primary"></i>Учасники (@Model.Participants.Count)
+            </div>
+            <div class="list-group list-group-flush">
+                @foreach (var p in Model.Participants)
+                {
+                    var statusIcon = p.InviteStatus switch {
+                        InviteStatus.Accepted => "bi-check-circle-fill text-success",
+                        InviteStatus.Declined => "bi-x-circle-fill text-danger",
+                        _ => "bi-clock text-warning"
+                    };
+                    <div class="list-group-item d-flex justify-content-between align-items-center py-2">
+                        <div>
+                            <div class="fw-semibold small">@p.User.DisplayName</div>
+                            <div class="text-muted" style="font-size:.75rem">@p.User.Email</div>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            @if (p.Role == ParticipantRole.Host)
+                            {
+                                <span class="badge bg-info-subtle text-info small">Хост</span>
+                            }
+                            <i class="bi @statusIcon"></i>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        @if (Model.IsHost)
+        {
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white fw-semibold">
+                    <i class="bi bi-person-plus me-2 text-primary"></i>Запросити
+                </div>
+                <div class="card-body">
+                    <form asp-action="Invite" method="post">
+                        <input type="hidden" name="MeetingId" value="@Model.Meeting.Id" />
+                        <div class="input-group">
+                            <input type="email" name="Email" class="form-control" placeholder="email@company.com" required />
+                            <button type="submit" class="btn btn-primary">
+                                <i class="bi bi-send"></i>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        }
+    </div>
+</div>
