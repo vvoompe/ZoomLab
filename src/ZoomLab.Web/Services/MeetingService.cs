@@ -13,7 +13,7 @@ public class MeetingService(AppDbContext db)
         {
             Title = vm.Title,
             Description = vm.Description,
-            ScheduledAt = vm.ScheduledAt.ToUniversalTime(),
+            ScheduledAt = DateTime.SpecifyKind(vm.ScheduledAt!.Value, DateTimeKind.Local).ToUniversalTime(),
             DurationMinutes = vm.DurationMinutes,
             HostId = hostId,
             RoomCode = GenerateRoomCode(),

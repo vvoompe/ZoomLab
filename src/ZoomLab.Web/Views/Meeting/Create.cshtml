@@ -27,7 +27,8 @@
                     <div class="row">
                         <div class="col-md-7 mb-3">
                             <label asp-for="ScheduledAt" class="form-label fw-semibold">Дата та час</label>
-                            <input asp-for="ScheduledAt" type="datetime-local" class="form-control" />
+                            <input asp-for="ScheduledAt" type="datetime-local" class="form-control"
+                                   asp-format="{0:yyyy-MM-ddTHH:mm}" />
                             <span asp-validation-for="ScheduledAt" class="text-danger small"></span>
                         </div>
                         <div class="col-md-5 mb-3">

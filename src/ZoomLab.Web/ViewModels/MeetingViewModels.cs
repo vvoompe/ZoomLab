@@ -12,7 +12,7 @@ public class CreateMeetingViewModel
     public string Description { get; set; } = string.Empty;
 
     [Required]
-    public DateTime ScheduledAt { get; set; } = DateTime.Now.AddHours(1);
+    public DateTime? ScheduledAt { get; set; } = DateTime.Now.AddHours(1);
 
     [Range(15, 480)]
     public int DurationMinutes { get; set; } = 60;

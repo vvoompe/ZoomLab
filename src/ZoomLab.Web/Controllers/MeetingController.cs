@@ -33,9 +33,15 @@ public class MeetingController(MeetingService meetingService) : Controller
     {
         if (!ModelState.IsValid) return View(vm);
 
-        if (vm.ScheduledAt < DateTime.Now.AddMinutes(5))
+        if (vm.ScheduledAt == null)
         {
-            ModelState.AddModelError(nameof(vm.ScheduledAt), "Час зустрічі має бути у майбутньому");
+            ModelState.AddModelError(nameof(vm.ScheduledAt), "Вкажіть дату та час зустрічі");
+            return View(vm);
+        }
+
+        if (vm.ScheduledAt.Value < DateTime.Now.AddMinutes(-30))
+        {
+            ModelState.AddModelError(nameof(vm.ScheduledAt), "Час зустрічі не може бути у минулому");
             return View(vm);
         }
 
