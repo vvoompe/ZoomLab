@@ -1,0 +1,5 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ZoomLab.Web/ZoomLab.Web.csproj" />
+  </Folder>
+</Solution>
