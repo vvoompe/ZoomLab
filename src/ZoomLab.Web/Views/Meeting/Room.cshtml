@@ -175,7 +175,8 @@ function getOrCreatePeer(connId, name) {
     };
 
     pc.onconnectionstatechange = () => {
-        if (['disconnected', 'failed', 'closed'].includes(pc.connectionState))
+        // 'disconnected' is transient and recovers — only remove on permanent states
+        if (pc.connectionState === 'failed' || pc.connectionState === 'closed')
             removePeer(connId);
     };
 
@@ -254,18 +255,10 @@ async function toggleScreen() {
         screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
         const screenTrack = screenStream.getVideoTracks()[0];
 
-        // Replace or add video track in every peer connection
-        for (const [connId, pc] of Object.entries(peers)) {
+        // Replace video track — black canvas placeholder ensures sender always exists
+        for (const pc of Object.values(peers)) {
             const videoSender = pc.getSenders().find(s => s.track?.kind === 'video');
-            if (videoSender) {
-                await videoSender.replaceTrack(screenTrack);
-            } else {
-                // No video sender yet — add track and renegotiate
-                pc.addTrack(screenTrack, screenStream);
-                const offer = await pc.createOffer();
-                await pc.setLocalDescription(offer);
-                await hub.invoke('SendOffer', connId, offer.sdp);
-            }
+            if (videoSender) await videoSender.replaceTrack(screenTrack);
         }
 
         // Show screen in own local tile
