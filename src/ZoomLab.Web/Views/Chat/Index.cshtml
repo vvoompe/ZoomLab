@@ -1,0 +1,142 @@
+@model List<ZoomLab.Web.Models.ChatRoom>
+@using ZoomLab.Web.Models
+@{
+    ViewData["Title"] = "Чати";
+    var allUsers = ViewBag.AllUsers as List<ZoomLab.Web.Models.User> ?? [];
+    var uid = int.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value);
+}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2><i class="bi bi-chat-dots me-2 text-primary"></i>Чати</h2>
+    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createRoomModal">
+        <i class="bi bi-plus-lg me-1"></i>Новий чат
+    </button>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-8">
+        @if (!Model.Any())
+        {
+            <div class="card border-0 shadow-sm text-center p-5">
+                <i class="bi bi-chat-square-dots display-3 text-muted mb-3"></i>
+                <h5>Немає активних чатів</h5>
+                <p class="text-muted">Створіть груповий чат або напишіть комусь особисто</p>
+            </div>
+        }
+        else
+        {
+            <div class="list-group shadow-sm">
+                @foreach (var room in Model)
+                {
+                    var icon = room.Type switch {
+                        ChatRoomType.Public => "bi-hash",
+                        ChatRoomType.Private => "bi-lock",
+                        ChatRoomType.Direct => "bi-person",
+                        _ => "bi-chat"
+                    };
+                    var lastMsg = room.Messages.FirstOrDefault();
+
+                    <a asp-action="Room" asp-route-id="@room.Id"
+                       class="list-group-item list-group-item-action d-flex align-items-center gap-3 py-3">
+                        <div class="rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center" style="width:44px;height:44px;flex-shrink:0">
+                            <i class="bi @icon fs-5"></i>
+                        </div>
+                        <div class="flex-grow-1 overflow-hidden">
+                            <div class="d-flex justify-content-between">
+                                <span class="fw-semibold">@room.Name</span>
+                                @if (lastMsg != null)
+                                {
+                                    <small class="text-muted">@lastMsg.SentAt.ToLocalTime().ToString("HH:mm")</small>
+                                }
+                            </div>
+                            @if (lastMsg != null)
+                            {
+                                <div class="text-muted small text-truncate">
+                                    @(lastMsg.Type == MessageType.File ? $"📎 {lastMsg.Content}" : lastMsg.Content)
+                                </div>
+                            }
+                            <small class="text-muted">@room.Members.Count учасників</small>
+                        </div>
+                    </a>
+                }
+            </div>
+        }
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white fw-semibold">
+                <i class="bi bi-people me-2 text-primary"></i>Написати особисто
+            </div>
+            <div class="list-group list-group-flush" style="max-height:400px;overflow-y:auto">
+                @foreach (var u in allUsers)
+                {
+                    <form asp-action="Direct" method="post" class="list-group-item list-group-item-action p-0">
+                        <input type="hidden" name="targetUserId" value="@u.Id" />
+                        <button type="submit" class="btn w-100 text-start py-2 px-3">
+                            <div class="fw-semibold small">@u.DisplayName</div>
+                            <div class="text-muted" style="font-size:.75rem">@u.Email</div>
+                        </button>
+                    </form>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="createRoomModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-chat-plus me-2"></i>Новий чат</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form asp-action="Create" method="post">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Назва</label>
+                        <input name="Name" class="form-control" required placeholder="Назва кімнати" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Тип</label>
+                        <select name="Type" class="form-select">
+                            <option value="0">Загальний (всі бачать)</option>
+                            <option value="1">Приватний (тільки запрошені)</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Запросити учасників (email)</label>
+                        <div id="member-list">
+                            <div class="input-group mb-2">
+                                <span class="input-group-text"><i class="bi bi-envelope"></i></span>
+                                <input type="text" name="MemberEmails" class="form-control" placeholder="email@company.com" />
+                            </div>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="addMember()">
+                            <i class="bi bi-plus me-1"></i>Ще
+                        </button>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Відмінити</button>
+                    <button type="submit" class="btn btn-primary">Створити</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+function addMember() {
+    const list = document.getElementById('member-list');
+    const div = document.createElement('div');
+    div.className = 'input-group mb-2';
+    div.innerHTML = `<span class="input-group-text"><i class="bi bi-envelope"></i></span>
+        <input type="text" name="MemberEmails" class="form-control" placeholder="email@company.com" />
+        <button type="button" class="btn btn-outline-danger" onclick="this.closest('.input-group').remove()">
+            <i class="bi bi-trash"></i></button>`;
+    list.appendChild(div);
+}
+</script>
+}
