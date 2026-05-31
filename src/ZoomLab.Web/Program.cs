@@ -54,5 +54,6 @@ app.MapControllerRoute(
     .WithStaticAssets();
 
 app.MapHub<ChatHub>("/hubs/chat");
+app.MapHub<VideoHub>("/hubs/video");
 
 app.Run();

@@ -1,0 +1,390 @@
+@model ZoomLab.Web.Models.Meeting
+@{
+    ViewData["Title"] = Model.Title;
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@Model.Title — ZoomLab</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { background: #1a1a2e; color: #fff; height: 100vh; display: flex; flex-direction: column; font-family: system-ui, sans-serif; overflow: hidden; }
+
+        #header { padding: .6rem 1.2rem; background: #16213e; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+        #header .title { font-weight: 600; font-size: 1rem; }
+        #header .code { font-size: .75rem; color: #94a3b8; }
+        #header .pill { background: #0f3460; border-radius: 20px; padding: .2rem .8rem; font-size: .8rem; }
+
+        #video-grid { flex: 1; display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; align-items: center; justify-content: center; overflow: hidden; }
+
+        .video-tile { position: relative; background: #0f3460; border-radius: 12px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+        .video-tile video { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .video-tile .name-badge { position: absolute; bottom: 8px; left: 8px; background: rgba(0,0,0,.65); padding: .15rem .6rem; border-radius: 20px; font-size: .75rem; backdrop-filter: blur(4px); }
+        .video-tile .avatar-placeholder { width: 80px; height: 80px; border-radius: 50%; background: #334155; display: flex; align-items: center; justify-content: center; font-size: 2rem; font-weight: 700; color: #94a3b8; }
+        .video-tile .muted-icon { position: absolute; top: 8px; right: 8px; background: rgba(220,38,38,.8); border-radius: 50%; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; font-size: .7rem; }
+
+        #controls { flex-shrink: 0; background: #16213e; padding: .8rem 1.5rem; display: flex; align-items: center; justify-content: center; gap: .6rem; border-top: 1px solid #0f3460; }
+        .ctrl-btn { width: 52px; height: 52px; border-radius: 50%; border: none; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; cursor: pointer; transition: all .15s; }
+        .ctrl-btn:hover { filter: brightness(1.2); }
+        .ctrl-btn.active { background: #334155; color: #fff; }
+        .ctrl-btn.danger { background: #dc2626; color: #fff; }
+        .ctrl-btn.off { background: #dc2626; color: #fff; }
+
+        #status-bar { position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.75); color: #fff; padding: .4rem 1rem; border-radius: 20px; font-size: .8rem; pointer-events: none; transition: opacity .3s; opacity: 0; }
+        #status-bar.show { opacity: 1; }
+
+        /* Dynamic grid sizing */
+        .grid-1 .video-tile { width: min(70vw, 70vh * 16/9); height: min(70vh, 70vw * 9/16); }
+        .grid-2 .video-tile { width: min(47vw, 47vh * 16/9); height: min(47vh, 47vw * 9/16); }
+        .grid-3 .video-tile, .grid-4 .video-tile { width: min(47vw, 44vh * 16/9); height: min(44vh, 47vw * 9/16); }
+        .grid-n .video-tile { width: min(30vw, 30vh * 16/9); height: min(30vh, 30vw * 9/16); }
+    </style>
+</head>
+<body>
+
+<div id="header">
+    <div>
+        <div class="title"><i class="bi bi-camera-video-fill me-2 text-primary"></i>@Model.Title</div>
+        <div class="code">Код кімнати: <strong>@Model.RoomCode</strong></div>
+    </div>
+    <div class="d-flex align-items-center gap-3">
+        <span class="pill"><i class="bi bi-people-fill me-1"></i><span id="participant-count">1</span></span>
+        <a href="/Meeting/Details/@Model.Id" class="btn btn-sm btn-outline-secondary text-white border-secondary">
+            <i class="bi bi-arrow-left me-1"></i>Деталі
+        </a>
+    </div>
+</div>
+
+<div id="video-grid" class="grid-1">
+    <div class="video-tile" id="tile-local">
+        <video id="local-video" autoplay muted playsinline></video>
+        <div class="name-badge"><i class="bi bi-person-fill me-1"></i>Ви</div>
+    </div>
+</div>
+
+<div id="controls">
+    <button class="ctrl-btn active" id="btn-mic" title="Мікрофон" onclick="toggleMic()">
+        <i class="bi bi-mic-fill"></i>
+    </button>
+    <button class="ctrl-btn active" id="btn-cam" title="Камера" onclick="toggleCam()">
+        <i class="bi bi-camera-video-fill"></i>
+    </button>
+    <button class="ctrl-btn active" id="btn-screen" title="Демонстрація екрану" onclick="toggleScreen()">
+        <i class="bi bi-display"></i>
+    </button>
+    <button class="ctrl-btn danger" title="Завершити" onclick="leaveRoom()">
+        <i class="bi bi-telephone-x-fill"></i>
+    </button>
+</div>
+
+<div id="status-bar"></div>
+
+<script src="~/lib/jquery/dist/jquery.min.js"></script>
+<script src="~/lib/microsoft/signalr/dist/browser/signalr.min.js"></script>
+<script>
+const ROOM_CODE = '@Model.RoomCode';
+const MEETING_ID = @Model.Id;
+const MY_NAME = '@User.FindFirst("DisplayName")?.Value';
+
+const ICE_CONFIG = {
+    iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' }
+    ]
+};
+
+let localStream = null;
+let screenStream = null;
+let micEnabled = true;
+let camEnabled = true;
+let isSharing = false;
+
+// connectionId -> RTCPeerConnection
+const peers = {};
+// connectionId -> { name, tile }
+const participants = {};
+
+// ── SignalR ────────────────────────────────────────────────────
+const hub = new signalR.HubConnectionBuilder()
+    .withUrl('/hubs/video')
+    .withAutomaticReconnect()
+    .build();
+
+hub.on('UserJoined', async (connId, name) => {
+    showStatus(`${name} приєднався`);
+    // We are existing user → send offer to newcomer
+    await createPeerAndOffer(connId, name);
+});
+
+hub.on('UserLeft', (connId, name) => {
+    showStatus(`${name} покинув кімнату`);
+    removePeer(connId);
+});
+
+hub.on('ReceiveOffer', async (fromConnId, fromName, sdp) => {
+    const pc = getOrCreatePeer(fromConnId, fromName);
+    await pc.setRemoteDescription({ type: 'offer', sdp });
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    await hub.invoke('SendAnswer', fromConnId, answer.sdp);
+});
+
+hub.on('ReceiveAnswer', async (fromConnId, sdp) => {
+    const pc = peers[fromConnId];
+    if (pc) await pc.setRemoteDescription({ type: 'answer', sdp });
+});
+
+hub.on('ReceiveIceCandidate', async (fromConnId, candidate, sdpMLineIndex, sdpMid) => {
+    const pc = peers[fromConnId];
+    if (pc) {
+        try {
+            await pc.addIceCandidate(new RTCIceCandidate({ candidate, sdpMLineIndex, sdpMid }));
+        } catch {}
+    }
+});
+
+// ── WebRTC helpers ─────────────────────────────────────────────
+function getOrCreatePeer(connId, name) {
+    if (peers[connId]) return peers[connId];
+
+    const pc = new RTCPeerConnection(ICE_CONFIG);
+    peers[connId] = pc;
+
+    // Add local tracks
+    if (localStream) {
+        localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+    }
+
+    pc.onicecandidate = ({ candidate }) => {
+        if (candidate) {
+            hub.invoke('SendIceCandidate', connId,
+                candidate.candidate, candidate.sdpMLineIndex, candidate.sdpMid);
+        }
+    };
+
+    pc.ontrack = ({ streams: [stream] }) => {
+        addRemoteTile(connId, name, stream);
+    };
+
+    pc.onconnectionstatechange = () => {
+        if (['disconnected', 'failed', 'closed'].includes(pc.connectionState)) {
+            removePeer(connId);
+        }
+    };
+
+    participants[connId] = { name };
+    updateGrid();
+    return pc;
+}
+
+async function createPeerAndOffer(connId, name) {
+    const pc = getOrCreatePeer(connId, name);
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    await hub.invoke('SendOffer', connId, offer.sdp);
+}
+
+function addRemoteTile(connId, name, stream) {
+    if (document.getElementById(`tile-${connId}`)) {
+        document.getElementById(`video-${connId}`).srcObject = stream;
+        return;
+    }
+
+    const tile = document.createElement('div');
+    tile.className = 'video-tile';
+    tile.id = `tile-${connId}`;
+
+    const initial = name.charAt(0).toUpperCase();
+    tile.innerHTML = `
+        <div class="avatar-placeholder" id="avatar-${connId}">${initial}</div>
+        <video id="video-${connId}" autoplay playsinline style="display:none"></video>
+        <div class="name-badge">${escHtml(name)}</div>`;
+
+    document.getElementById('video-grid').appendChild(tile);
+
+    const vid = document.getElementById(`video-${connId}`);
+    vid.srcObject = stream;
+
+    // Show video once playing
+    vid.onloadedmetadata = () => {
+        vid.style.display = 'block';
+        const av = document.getElementById(`avatar-${connId}`);
+        if (av) av.style.display = 'none';
+    };
+
+    if (participants[connId]) participants[connId].tile = tile;
+    updateGrid();
+}
+
+function removePeer(connId) {
+    if (peers[connId]) {
+        peers[connId].close();
+        delete peers[connId];
+    }
+    const tile = document.getElementById(`tile-${connId}`);
+    if (tile) tile.remove();
+    delete participants[connId];
+    updateGrid();
+}
+
+// ── Controls ───────────────────────────────────────────────────
+function toggleMic() {
+    micEnabled = !micEnabled;
+    localStream?.getAudioTracks().forEach(t => t.enabled = micEnabled);
+    const btn = document.getElementById('btn-mic');
+    btn.className = `ctrl-btn ${micEnabled ? 'active' : 'off'}`;
+    btn.innerHTML = `<i class="bi bi-mic${micEnabled ? '' : '-mute'}-fill"></i>`;
+}
+
+function toggleCam() {
+    camEnabled = !camEnabled;
+    localStream?.getVideoTracks().forEach(t => t.enabled = camEnabled);
+    const btn = document.getElementById('btn-cam');
+    btn.className = `ctrl-btn ${camEnabled ? 'active' : 'off'}`;
+    btn.innerHTML = `<i class="bi bi-camera-video${camEnabled ? '' : '-off'}-fill"></i>`;
+
+    const localVid = document.getElementById('local-video');
+    const av = document.getElementById('avatar-local');
+    if (!camEnabled) {
+        if (!av) {
+            const ph = document.createElement('div');
+            ph.className = 'avatar-placeholder';
+            ph.id = 'avatar-local';
+            ph.textContent = MY_NAME.charAt(0).toUpperCase();
+            document.getElementById('tile-local').prepend(ph);
+        }
+        localVid.style.display = 'none';
+    } else {
+        localVid.style.display = 'block';
+        document.getElementById('avatar-local')?.remove();
+    }
+}
+
+async function toggleScreen() {
+    if (isSharing) {
+        stopScreen();
+        return;
+    }
+    try {
+        screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+        const screenTrack = screenStream.getVideoTracks()[0];
+
+        // Replace video track in all peer connections
+        for (const pc of Object.values(peers)) {
+            const sender = pc.getSenders().find(s => s.track?.kind === 'video');
+            if (sender) await sender.replaceTrack(screenTrack);
+        }
+
+        // Show screen in local tile
+        const localVid = document.getElementById('local-video');
+        localVid.srcObject = screenStream;
+
+        screenTrack.onended = () => stopScreen();
+
+        isSharing = true;
+        const btn = document.getElementById('btn-screen');
+        btn.className = 'ctrl-btn off';
+        btn.title = 'Зупинити показ';
+        showStatus('Демонстрація екрану розпочата');
+    } catch (e) {
+        if (e.name !== 'NotAllowedError') showStatus('Не вдалось отримати екран');
+    }
+}
+
+async function stopScreen() {
+    screenStream?.getTracks().forEach(t => t.stop());
+    isSharing = false;
+
+    const camTrack = localStream?.getVideoTracks()[0];
+    if (camTrack) {
+        for (const pc of Object.values(peers)) {
+            const sender = pc.getSenders().find(s => s.track?.kind === 'video');
+            if (sender) await sender.replaceTrack(camTrack);
+        }
+        document.getElementById('local-video').srcObject = localStream;
+    }
+
+    const btn = document.getElementById('btn-screen');
+    btn.className = 'ctrl-btn active';
+    btn.title = 'Демонстрація екрану';
+    showStatus('Демонстрацію зупинено');
+}
+
+function leaveRoom() {
+    localStream?.getTracks().forEach(t => t.stop());
+    screenStream?.getTracks().forEach(t => t.stop());
+    Object.values(peers).forEach(pc => pc.close());
+    hub.stop();
+    window.location.href = `/Meeting/Details/${MEETING_ID}`;
+}
+
+// ── Grid layout ────────────────────────────────────────────────
+function updateGrid() {
+    const grid = document.getElementById('video-grid');
+    const count = grid.querySelectorAll('.video-tile').length;
+    document.getElementById('participant-count').textContent = count;
+
+    grid.className = 'grid-1';
+    if (count === 2) grid.className = 'grid-2';
+    else if (count <= 4) grid.className = 'grid-3';
+    else if (count > 4) grid.className = 'grid-n';
+}
+
+// ── Status toast ───────────────────────────────────────────────
+let statusTimer;
+function showStatus(msg) {
+    const el = document.getElementById('status-bar');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => el.classList.remove('show'), 3000);
+}
+
+function escHtml(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ── Init ───────────────────────────────────────────────────────
+async function init() {
+    // Get camera + mic
+    try {
+        localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+        document.getElementById('local-video').srcObject = localStream;
+    } catch {
+        // No camera — audio only or none
+        try {
+            localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            showStatus('Камера недоступна — тільки мікрофон');
+        } catch {
+            showStatus('Медіа-пристрої недоступні');
+            localStream = new MediaStream();
+        }
+        toggleCam();
+    }
+
+    // Connect SignalR
+    await hub.start();
+
+    // Join room, get existing participants
+    const existing = await hub.invoke('JoinRoom', ROOM_CODE);
+
+    // Send offers to everyone already in room
+    for (const p of existing) {
+        await createPeerAndOffer(p.connectionId, p.displayName);
+    }
+}
+
+window.addEventListener('beforeunload', () => {
+    localStream?.getTracks().forEach(t => t.stop());
+    hub.stop();
+});
+
+init();
+</script>
+</body>
+</html>

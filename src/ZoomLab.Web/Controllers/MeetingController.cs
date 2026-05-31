@@ -73,6 +73,21 @@ public class MeetingController(MeetingService meetingService) : Controller
         return View(vm);
     }
 
+    [HttpGet]
+    public async Task<IActionResult> Room(int id)
+    {
+        var meeting = await meetingService.GetByIdAsync(id);
+        if (meeting == null) return NotFound();
+
+        var uid = CurrentUserId;
+        var participant = meeting.Participants.FirstOrDefault(p => p.UserId == uid);
+
+        if (meeting.HostId != uid && (participant == null || participant.InviteStatus != InviteStatus.Accepted))
+            return Forbid();
+
+        return View(meeting);
+    }
+
     [HttpPost]
     public async Task<IActionResult> Invite(InviteParticipantViewModel vm)
     {
